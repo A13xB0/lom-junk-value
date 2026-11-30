@@ -65,7 +65,7 @@ addons = {register=function() end, api=function(id, t) apis[id] = t end, use=fun
 window = {scene="game", inject=function(d) injects[#injects+1] = d end}
 panels, overlays = {}, {}
 theme = {measure=function(s) return #s*6 end, lime=1, red=2, text=3, grey=4, primary=5, goldenrod=6, line=function() return 12 end}
-ui = {readable=function(s) return s end, commas=function(n) return tostring(n) end, text_y=function(y) return y end,
+ui = {checkbox=function() return false end, readable=function(s) return s end, commas=function(n) return tostring(n) end, text_y=function(y) return y end,
       button=function() return false end}
 L = function(s, t) return (s:gsub("{(%w+)}", function(k) return tostring((t or {})[k]) end)) end
 art = {rect=function() end, text=function(_, _, s) notices[#notices+1] = "BAR: " .. s end, on_ground=function(f) f() end}
@@ -127,3 +127,15 @@ local names = {}
 for _, x in ipairs(drawn) do names[#names+1] = rows[(x - (x % 100)) / 100].name end
 print("JUNK drawn on:", table.concat(names, ", "))
 print("show after upgrade from old 'off':", tostring(store.settings.show))
+
+print("-- keep books ticked:")
+local old = ui.checkbox
+ui.checkbox = function(d) return d.text == "Keep books" end
+injects[1].draw({id="inventory"}, 0, 0, 300, 22)
+ui.checkbox = old
+NOW = NOW + 1000; for _, p in ipairs(panels) do p() end
+drawn = {}
+for i, r in ipairs(rows) do decorators[#decorators]({item=r, x=i*100, y=0, width=36, height=36, window="inventory"}) end
+names = {}
+for _, x in ipairs(drawn) do names[#names+1] = rows[(x - (x % 100)) / 100].name end
+print("JUNK drawn on:", table.concat(names, ", "))

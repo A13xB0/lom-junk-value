@@ -194,6 +194,14 @@ if window.inject then
       art.text(x + 2, ui.text_y(y, height), summary(),
                #junk > 0 and theme.goldenrod or theme.grey)
       art.text(x + 2, y + 22, storage_summary(), #stored > 0 and theme.goldenrod or theme.grey)
+      -- Right on the bar: keep books out of the junk.
+      local label = L("Keep books")
+      if ui.checkbox({x = x + width - theme.measure(label) - 22, y = y + 20,
+                      checked = not settings.books, text = label, owner = w.id}) then
+        settings.books = not settings.books
+        save()
+        next_scan = 0
+      end
       if #junk > 0 and seller() then
         local unmarked = 0
         local js = seller()
@@ -334,6 +342,14 @@ end
 
 commands.register("junkvalue", function(rest)
   local word = (rest or ""):match("^%s*(%S*)") or ""
+  if word == "books" then
+    settings.books = not settings.books
+    save()
+    next_scan = 0
+    tlom.notice(settings.books and L("Books for other classes count as junk again.")
+                or L("Keeping books: none count as junk."))
+    return
+  end
   if word == "mark" then
     scan()
     mark_all_for_seller()
@@ -366,7 +382,7 @@ commands.register("junkvalue", function(rest)
   if waiting > 0 then
     tlom.notice(L("{n} items are still being looked up and are not counted yet.", {n = waiting}))
   end
-end, {use = "/junkvalue [show|mark]", about = L("What the junk in your bag would sell for.")})
+end, {use = "/junkvalue [show|mark|books]", about = L("What the junk in your bag would sell for.")})
 
 -- --- settings page --------------------------------------------------------
 

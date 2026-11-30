@@ -29,7 +29,8 @@ Judged for your class and character by [Gear Check](../lom-gear-check), which it
 
 Never junk: what you wear, locked items, things a shop won't buy, upgrades now or for a coming
 level, gear you'll grow into, and anything that isn't gear or a book (potions, scrolls, ore,
-charms, quest items). Each kind can be switched off on the addon's page.
+charms, quest items). Each kind can be switched off on the addon's page; books also have a **Keep books** tick box right
+on the bar above the bag (and `/junkvalue books`).
 
 The value is each row's `sell_value`, the number the bag's own Sell button adds up, so a stack
 counts once at its stack price. Junk Value itself never sells.
