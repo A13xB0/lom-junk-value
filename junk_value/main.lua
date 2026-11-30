@@ -29,9 +29,18 @@ for key, default in pairs({worse = true, same = true, other_class = true, books 
 end
 local function save() if db then db:set("settings", settings) end end
 
-local junk = {}         -- {row, value, why}, most valuable first
-local junk_ids = {}     -- id -> true, for marking cells
+local junk = {}         -- bag: {row, value, why}, most valuable first
+local junk_ids = {}     -- id -> true, bag and storage, for marking cells
 local total, waiting = 0, 0
+
+-- Storage. tlom.storage() is nil until the game has been sent the vault
+-- (open your storage once); after that it is read like the bag. What was
+-- last seen is kept per character, so the total still shows away from it.
+local stored = {}       -- {row, value, why}, most valuable first
+local stored_total = 0
+local stored_known = false
+local stored_at = nil   -- "14:02" when last read
+local stored_sig = nil
 local next_scan = 0
 
 local function class_ok(info, class)
@@ -69,14 +78,33 @@ local function junk_reason(gear, row, class)
   return nil
 end
 
+local function by_value(a, b) return a.value > b.value end
+
+local function store_key()
+  local p = tlom.player()
+  return p and p.name and ("storage:" .. p.name) or nil
+end
+
+-- What was last seen in storage, from saved data, after a relog.
+local function load_stored()
+  local key = store_key()
+  local s = key and db and db:get(key, nil)
+  if type(s) == "table" and type(s.count) == "number" and type(s.gold) == "number" then
+    stored_known, stored_total, stored_at = true, s.gold, type(s.at) == "string" and s.at or nil
+    stored = {}
+    for i = 1, s.count do stored[i] = false end   -- the count, without the rows
+  end
+end
+
 local function scan()
   junk, junk_ids, total, waiting = {}, {}, 0, 0
   local gear = addons.use and addons.use("gear_check")
   local stats = tlom.stats()
   if gear == nil or not gear.ready() or stats == nil then return end
+  local class = stats.class or 0
   for _, row in ipairs(tlom.items() or {}) do
     if row.equipped == nil or row.equipped == slot.none then
-      local why = junk_reason(gear, row, stats.class or 0)
+      local why = junk_reason(gear, row, class)
       if why == false then
         waiting = waiting + 1
       elseif why then
@@ -86,7 +114,37 @@ local function scan()
       end
     end
   end
-  table.sort(junk, function(a, b) return a.value > b.value end)
+  table.sort(junk, by_value)
+
+  local vault = tlom.storage and tlom.storage() or nil
+  if vault and vault.items then
+    local list, gold = {}, 0
+    for _, row in ipairs(vault.items) do
+      local why = junk_reason(gear, row, class)
+      if why == false then
+        waiting = waiting + 1
+      elseif why then
+        list[#list + 1] = {row = row, value = row.sell_value, why = why}
+        junk_ids[row.id] = true
+        gold = gold + row.sell_value
+      end
+    end
+    table.sort(list, by_value)
+    stored, stored_total, stored_known = list, gold, true
+    local c = tlom.clock()
+    stored_at = c and string.format("%02d:%02d", c.hour or 0, c.minute or 0) or nil
+    -- Kept for the next login, written only when it changes.
+    local sig = #list .. "/" .. gold
+    local key = store_key()
+    if sig ~= stored_sig and key and db then
+      stored_sig = sig
+      db:set(key, {count = #list, gold = gold, at = stored_at})
+    end
+  elseif not stored_known then
+    load_stored()
+  else
+    for _, j in ipairs(stored) do if j then junk_ids[j.row.id] = true end end
+  end
 end
 
 panels[#panels + 1] = function()
@@ -111,13 +169,24 @@ local function summary()
   return L("Junk: {count} items, worth {gold} gold", {count = #junk, gold = ui.commas(total)})
 end
 
+local function storage_summary()
+  if not stored_known then return L("Storage: open it once to count its junk.") end
+  if #stored == 0 then return L("No junk in storage.") end
+  local words = {count = #stored, gold = ui.commas(stored_total), at = stored_at or "?"}
+  local vault = tlom.storage and tlom.storage() or nil
+  if vault then return L("Storage junk: {count} items, worth {gold} gold", words) end
+  return L("Storage junk: {count} items, worth {gold} gold (as of {at})", words)
+end
+
 if window.inject then
   window.inject({
-    id = "junk_value.bar", window = "inventory", slot = "top", height = 22,
+    id = "junk_value.bar", window = "inventory", slot = "top", height = 36,
     draw = function(w, x, y, width, height)
       local bw = 64
+      height = 22
       art.text(x + 2, ui.text_y(y, height), summary(),
                #junk > 0 and theme.goldenrod or theme.grey)
+      art.text(x + 2, y + 22, storage_summary(), #stored > 0 and theme.goldenrod or theme.grey)
       if #junk > 0 and seller() then
         local unmarked = 0
         local js = seller()
@@ -140,6 +209,69 @@ if window.inject then
   })
 end
 
+-- Taking storage junk out into the bag, so it can be sold. One item at a
+-- time (the client allows one item action every 120 ms); it stops when an
+-- item does not leave storage, which is what a full bag looks like.
+local taking = nil      -- {ids = {...}, i, sent_at, last}
+
+local function still_stored(id)
+  local vault = tlom.storage and tlom.storage() or nil
+  for _, row in ipairs(vault and vault.items or {}) do
+    if row.id == id then return true end
+  end
+  return false
+end
+
+local function take_out_step()
+  if taking == nil then return end
+  local now = tlom.now()
+  if taking.last and still_stored(taking.last) then
+    if now - taking.sent_at < 1500 then return end
+    tlom.notice(L("Stopped taking junk out: {n} left in storage. Is your bag full?",
+                  {n = #taking.ids - taking.i + 2}))
+    taking = nil
+    return
+  end
+  if now - (taking.sent_at or 0) < 200 then return end
+  local id = taking.ids[taking.i]
+  if id == nil then
+    tlom.notice(L("Took {n} junk items out of storage.", {n = #taking.ids}))
+    taking = nil
+    next_scan = 0
+    return
+  end
+  if tlom.storage == nil or tlom.storage() == nil then taking = nil; return end
+  tlom.retrieve_item(id)
+  taking.last, taking.sent_at, taking.i = id, now, taking.i + 1
+end
+
+panels[#panels + 1] = function()
+  if window.scene == "game" then take_out_step() end
+end
+
+if window.inject then
+  window.inject({
+    id = "junk_value.storage", window = "storage", slot = "top", height = 22,
+    draw = function(w, x, y, width, height)
+      local vault = tlom.storage and tlom.storage() or nil
+      if vault == nil then return end
+      local words = #stored == 0 and L("No junk here.")
+                    or L("Junk here: {count} items, worth {gold} gold",
+                         {count = #stored, gold = ui.commas(stored_total)})
+      art.text(x + 2, ui.text_y(y, height), words, #stored > 0 and theme.goldenrod or theme.grey)
+      if #stored > 0 and taking == nil then
+        if ui.button({x = x + width - 74, y = y + 2, width = 74, height = 18,
+                      text = L("Take out"), owner = w.id,
+                      tip = L("Move the junk into your bag, to sell it")}) then
+          local ids = {}
+          for _, j in ipairs(stored) do if j then ids[#ids + 1] = j.row.id end end
+          taking = {ids = ids, i = 1, sent_at = 0}
+        end
+      end
+    end,
+  })
+end
+
 -- --- marks on junk cells --------------------------------------------------
 
 local kTint = {0.95, 0.55, 0.15, 0.30}
@@ -148,7 +280,9 @@ local kEdge = {0.95, 0.55, 0.15, 0.95}
 if items.decorate then
   items.decorate(ADDON, function(cell)
     if not settings.show or cell.ghost or cell.item == nil then return end
-    if cell.window ~= "inventory" or not junk_ids[cell.item.id] then return end
+    if (cell.window ~= "inventory" and cell.window ~= "storage") or not junk_ids[cell.item.id] then
+      return
+    end
     local x, y, w, h = cell.x, cell.y, cell.width, cell.height
     art.rect(x, y, w, h, kTint)
     art.rect(x, y, w, 1, kEdge)
@@ -200,6 +334,15 @@ commands.register("junkvalue", function(rest)
   if #junk > 12 then
     tlom.notice(L("and {n} more.", {n = #junk - 12}))
   end
+  tlom.notice(storage_summary())
+  local shown = 0
+  for _, j in ipairs(stored) do
+    if j and shown < 12 then
+      shown = shown + 1
+      tlom.notice(L("{name}: {gold} gold, {why}", {
+        name = ui.readable(j.row.name or j.row.item or "?"), gold = ui.commas(j.value), why = j.why}))
+    end
+  end
   if waiting > 0 then
     tlom.notice(L("{n} items are still being looked up and are not counted yet.", {n = waiting}))
   end
@@ -229,7 +372,8 @@ addons.register({
       end
     end
     art.text(x, y + line * 8, summary(), theme.goldenrod)
-    art.text(x, y + line * 9,
+    art.text(x, y + line * 9, storage_summary(), theme.goldenrod)
+    art.text(x, y + line * 10,
              L("Locked items, upgrades and gear you will grow into are never junk."), theme.grey)
   end,
 })

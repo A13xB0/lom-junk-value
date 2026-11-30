@@ -31,19 +31,35 @@ local rows = {
   {id=11, item="stick",  name="Locked Stick",equipped=0, kind=K.weapon, sell_value=10, locked=true},
   {id=12, item="noshop", name="Unsellable", equipped=0, kind=K.weapon, sell_value=0},
 }
+local vault = {capacity = 40, items = {
+  {id=101, item="stick", name="Stored Stick", kind=1, sell_value=10},
+  {id=102, item="wand",  name="Stored Wand",  kind=1, sell_value=300},
+  {id=103, item="sword2",name="Stored Sword", kind=1, sell_value=200},
+}}
+local vault_open = true
+local bag_full = false
+local NOW = 1000
+local store = {}
 local apis, notices, decorators, injects, cmds = {}, {}, {}, {}, {}
 tlom = {stats=function() return {class=0, min_damage=20, max_damage=50, accuracy=15, agility=20,
           luck=0, attack_speed=0, critical_chance=0, max_health=600} end,
-        player=function() return {id=1, level=30} end,
+        player=function() return {id=1, level=30, name="Alex"} end,
         items=function() return rows end, item_info=function(id) return defs[id] end,
-        target=function() return nil end, now=function() return 1000 end,
+        target=function() return nil end, now=function() return NOW end,
+        storage=function() return vault_open and vault or nil end,
+        clock=function() return {hour=14, minute=2} end,
+        retrieve_item=function(id)
+          if bag_full then return end
+          for i, r in ipairs(vault.items) do if r.id == id then table.remove(vault.items, i); break end end
+        end,
         nearby=function() return {} end, notice=function(t) notices[#notices+1] = t end, log=print}
 tooltip = {item_stats=function(item, info) info = info or defs[item.item]; local v = {}
              for _, s in ipairs(info.stats) do v[s.key] = s.value end; return v end,
            beside=function() end, change_lines=function() return {} end}
 items = {goes_in=function(kind, s) return (kind==K.weapon and s==1) or (kind==K.ring and (s==4 or s==5)) end,
          can_use=function(info) return true end, decorate=function(_, fn) decorators[#decorators+1] = fn end}
-saved = {open=function() return {get=function(_,_,d) return d end, set=function() end} end}
+saved = {open=function() return {get=function(_,k,d) if store[k] ~= nil then return store[k] end return d end,
+                                  set=function(_,k,v) store[k] = v end} end}
 commands = {register=function(name, fn) cmds[name] = fn end}
 addons = {register=function() end, api=function(id, t) apis[id] = t end, use=function(id) return apis[id] end}
 window = {scene="game", inject=function(d) injects[#injects+1] = d end}
@@ -59,9 +75,45 @@ assert(loadfile(gdir .. "/main.lua"))("gear_check", SHARED)
 assert(loadfile(jdir .. "/main.lua"))("junk_value", {})
 for _, p in ipairs(panels) do p() end
 cmds.junkvalue("")
+print("-- storage open:")
+injects[2].draw({id="storage"}, 0, 0, 300, 22)
 local marks = {}
 apis.junk_seller = {marked=function(id) return marks[id] end, mark=function(id) marks[id]=true; return true end}
 cmds.junkvalue("mark")
 local m = {} for id in pairs(marks) do m[#m+1]=id end table.sort(m) print("junk seller marked ids:", table.concat(m, ","))
+injects[1].draw({id="inventory"}, 0, 0, 300, 22)
+for _, n in ipairs(notices) do print(n) end
+
+local function frames(n) for _ = 1, n do NOW = NOW + 50; for _, p in ipairs(panels) do p() end end end
+notices = {}
+print("-- storage closed, same session:")
+vault_open = false; NOW = NOW + 1000; frames(1)
+injects[1].draw({id="inventory"}, 0, 0, 300, 22)
+for _, n in ipairs(notices) do print(n) end
+print("-- saved:", store["storage:Alex"] and (store["storage:Alex"].count .. " items " .. store["storage:Alex"].gold .. "g at " .. store["storage:Alex"].at))
+
+print("-- take out (bag fills after the first):")
+vault_open = true; frames(12)
+notices = {}
+local function press(win, label)
+  local old = ui.button
+  ui.button = function(d) return d.text == label end
+  injects[win].draw({id = "x"}, 0, 0, 300, 22)
+  ui.button = old
+end
+local real_retrieve = tlom.retrieve_item
+local n_calls = 0
+tlom.retrieve_item = function(id) n_calls = n_calls + 1; if n_calls > 1 then bag_full = true end; real_retrieve(id) end
+press(2, "Take out")
+frames(60)
+for _, n in ipairs(notices) do if not n:match("^BAR") then print(n) end end
+local left = {} for _, r in ipairs(vault.items) do left[#left+1] = r.name end
+print("left in storage:", table.concat(left, ", "))
+
+print("-- relog, storage not opened yet:")
+vault_open = false
+panels, injects, notices = {}, {}, {}
+assert(loadfile(jdir .. "/main.lua"))("junk_value", {})
+NOW = NOW + 1000; for _, p in ipairs(panels) do p() end
 injects[1].draw({id="inventory"}, 0, 0, 300, 22)
 for _, n in ipairs(notices) do print(n) end

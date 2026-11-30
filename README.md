@@ -2,7 +2,14 @@
 
 Shows, above your bag, what the things your character has no use for would sell for:
 **"Junk: 14 items, worth 3,240 gold"**. **Show** marks them in the bag (orange); `/junkvalue` lists them,
-most valuable first, with why each counts (`/junk` belongs to Junk Seller).
+most valuable first, with why each counts (bag, then storage) (`/junk` belongs to Junk Seller).
+
+**Storage** is counted too, on a second line above the bag: "Storage junk: 6 items, worth 1,200
+gold". The game only has your storage's contents once you've opened it, so until then the line
+says so; after that the last count is remembered per character, with the time it was read
+("as of 14:02"), across logins. In the storage window a line shows the junk in it, its cells are
+marked when **Show** is on, and **Take out** moves it into your bag one item at a time (so it
+can be sold), stopping if an item won't come out, which is what a full bag looks like.
 
 With the catalogue's **Junk Seller** installed, a **Mark all** button (or `/junkvalue mark`)
 puts its coin on everything listed, and Junk Seller sells the lot the next time you open a shop
