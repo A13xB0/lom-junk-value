@@ -27,6 +27,13 @@ for key, default in pairs({worse = true, same = true, other_class = true, books 
                            show = false}) do
   if type(settings[key]) ~= "boolean" then settings[key] = default end
 end
+-- 1.2: marks are on from the start. Turn them on once for anyone who had
+-- the old default (off) saved; after that their choice stands.
+if settings.marks_v2 ~= true then
+  settings.show, settings.marks_v2 = true, true
+  if db then db:set("settings", settings) end
+end
+if type(settings.pulse) ~= "boolean" then settings.pulse = true end
 local function save() if db then db:set("settings", settings) end end
 
 local junk = {}         -- bag: {row, value, why}, most valuable first
@@ -274,8 +281,26 @@ end
 
 -- --- marks on junk cells --------------------------------------------------
 
-local kTint = {0.95, 0.55, 0.15, 0.30}
-local kEdge = {0.95, 0.55, 0.15, 0.95}
+-- Very obvious on purpose: a red wash that breathes, a thick red frame and
+-- a dark band across the top that says JUNK.
+local kRed = {0.95, 0.12, 0.08, 1}
+local kBand = {0.05, 0.02, 0.02, 0.85}
+local kWord = {1.00, 0.85, 0.80, 1}
+
+local function junk_mark(x, y, w, h)
+  local wash = 0.38
+  if settings.pulse then wash = 0.30 + 0.18 * (0.5 + 0.5 * math.sin(tlom.now() / 260)) end
+  art.rect(x, y, w, h, {kRed[1], kRed[2], kRed[3], wash})
+  local t = 2                                         -- frame thickness
+  art.rect(x, y, w, t, kRed)
+  art.rect(x, y + h - t, w, t, kRed)
+  art.rect(x, y, t, h, kRed)
+  art.rect(x + w - t, y, t, h, kRed)
+  local word = L("JUNK")
+  local line = theme.line()
+  art.rect(x + t, y + t, w - t * 2, line, kBand)
+  art.text(x + math.floor((w - theme.measure(word)) / 2), y + t, word, kWord)
+end
 
 if items.decorate then
   items.decorate(ADDON, function(cell)
@@ -283,12 +308,7 @@ if items.decorate then
     if (cell.window ~= "inventory" and cell.window ~= "storage") or not junk_ids[cell.item.id] then
       return
     end
-    local x, y, w, h = cell.x, cell.y, cell.width, cell.height
-    art.rect(x, y, w, h, kTint)
-    art.rect(x, y, w, 1, kEdge)
-    art.rect(x, y + h - 1, w, 1, kEdge)
-    art.rect(x, y, 1, h, kEdge)
-    art.rect(x + w - 1, y, 1, h, kEdge)
+    junk_mark(cell.x, cell.y, cell.width, cell.height)
   end)
 end
 
@@ -362,6 +382,16 @@ addons.register({
       {"other_class", L("Gear for other classes")},
       {"books", L("Skill books for other classes")},
     }
+    if ui.checkbox({x = x + 260, y = y, checked = settings.show,
+                    text = L("Mark junk in the bag and storage"), owner = w.id}) then
+      settings.show = not settings.show
+      save()
+    end
+    if ui.checkbox({x = x + 260, y = y + line * 1.5, checked = settings.pulse,
+                    text = L("Make the marks pulse"), owner = w.id}) then
+      settings.pulse = not settings.pulse
+      save()
+    end
     art.text(x, y, L("Count as junk:"), theme.text)
     for i, r in ipairs(rows) do
       if ui.checkbox({x = x, y = y + line * (i * 1.5), checked = settings[r[1]],

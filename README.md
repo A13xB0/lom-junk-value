@@ -1,7 +1,9 @@
 # Junk Value for Legendary Mir
 
 Shows, above your bag, what the things your character has no use for would sell for:
-**"Junk: 14 items, worth 3,240 gold"**. **Show** marks them in the bag (orange); `/junkvalue` lists them,
+**"Junk: 14 items, worth 3,240 gold"**. Junk is marked in the bag and storage so you can't miss it: a thick red frame, a red wash that
+pulses, and a dark band reading **JUNK** across the top (on by default; **Hide** or the addon's
+page turns it off, and the pulse can be switched off on its own); `/junkvalue` lists them,
 most valuable first, with why each counts (bag, then storage) (`/junk` belongs to Junk Seller).
 
 **Storage** is counted too, on a second line above the bag: "Storage junk: 6 items, worth 1,200

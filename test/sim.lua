@@ -39,7 +39,7 @@ local vault = {capacity = 40, items = {
 local vault_open = true
 local bag_full = false
 local NOW = 1000
-local store = {}
+local store = {settings = {show = false}}   -- an old saved "off"
 local apis, notices, decorators, injects, cmds = {}, {}, {}, {}, {}
 tlom = {stats=function() return {class=0, min_damage=20, max_damage=50, accuracy=15, agility=20,
           luck=0, attack_speed=0, critical_chance=0, max_health=600} end,
@@ -117,3 +117,13 @@ assert(loadfile(jdir .. "/main.lua"))("junk_value", {})
 NOW = NOW + 1000; for _, p in ipairs(panels) do p() end
 injects[1].draw({id="inventory"}, 0, 0, 300, 22)
 for _, n in ipairs(notices) do print(n) end
+
+print("-- marks:")
+for _, p in ipairs(panels) do p() end
+local drawn = {}
+art.text = function(x, y, s) if s == "JUNK" then drawn[#drawn+1] = x end end
+for i, r in ipairs(rows) do decorators[#decorators]({item=r, x=i*100, y=0, width=36, height=36, window="inventory"}) end
+local names = {}
+for _, x in ipairs(drawn) do names[#names+1] = rows[(x - (x % 100)) / 100].name end
+print("JUNK drawn on:", table.concat(names, ", "))
+print("show after upgrade from old 'off':", tostring(store.settings.show))
