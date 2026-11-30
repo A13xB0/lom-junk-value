@@ -1,0 +1,31 @@
+# Junk Value for Legendary Mir
+
+Shows, above your bag, what the things your character has no use for would sell for:
+**"Junk: 14 items, worth 3,240 gold"**. **Show** marks them in the bag (orange); `/junk` lists them,
+most valuable first, with why each counts.
+
+## What counts as junk
+
+Judged for your class and character by [Gear Check](../lom-gear-check), which it needs:
+
+- gear worse than what you wear in its slot (rings and bracelets against the weaker of your two)
+- gear no better than what you wear (a duplicate)
+- gear your class can't wear
+- skill books for another class
+- gear you're not high enough for yet **and** that would still be worse once you are
+
+Never junk: what you wear, locked items, things a shop won't buy, upgrades now or for a coming
+level, gear you'll grow into, and anything that isn't gear or a book (potions, scrolls, ore,
+charms, quest items). Each kind can be switched off on the addon's page.
+
+The value is each row's `sell_value`, the number the bag's own Sell button adds up, so a stack
+counts once at its stack price. It only shows; it never sells.
+
+## Install
+
+Needs Gear Check 1.3.0 or later (it publishes the verdict this reads).
+
+```sh
+./install.sh
+lua5.4 test/sim.lua junk_value ../lom-gear-check/gear_check
+```

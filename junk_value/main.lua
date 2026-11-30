@@ -1,0 +1,195 @@
+-- Junk Value: what your junk would sell for.
+--
+-- Junk is what this character has no use for, and nothing else:
+--
+--   * gear Gear Check calls WORSE than what you wear in its slot, or no
+--     different (a duplicate), for your class;
+--   * gear your class cannot wear at all;
+--   * skill books for another class.
+--
+-- Never junk: anything you wear; anything locked; anything a shop will not
+-- buy; upgrades (now, or for a coming level); gear you are not high enough
+-- for yet that would be an upgrade once you are; potions, scrolls, ore,
+-- charms, quest items and everything else that is not gear or a book.
+--
+-- The value is each row's sell_value, the same number the bag's own Sell
+-- button adds up, so a whole stack counts once at its stack price.
+
+local ADDON = ...
+
+local kScanMs = 500
+
+local db = saved.open(ADDON)
+local settings = db and db:get("settings", {}) or {}
+if type(settings) ~= "table" then settings = {} end
+for key, default in pairs({worse = true, same = true, other_class = true, books = true,
+                           show = false}) do
+  if type(settings[key]) ~= "boolean" then settings[key] = default end
+end
+local function save() if db then db:set("settings", settings) end end
+
+local junk = {}         -- {row, value, why}, most valuable first
+local junk_ids = {}     -- id -> true, for marking cells
+local total, waiting = 0, 0
+local next_scan = 0
+
+local function class_ok(info, class)
+  local mask = info.required_class or 0
+  if mask == 0 or (mask & 15) == 15 then return true end
+  return (mask & (1 << class)) ~= 0
+end
+
+-- Why a row is junk, or nil when it is not.
+local function junk_reason(gear, row, class)
+  if row.locked then return nil end
+  local info = row.item and tlom.item_info(row.item)
+  if info == nil then return nil end
+  if info.sellable == false or (row.sell_value or 0) <= 0 then return nil end
+
+  if item_kind and info.kind == item_kind.book then
+    if settings.books and not class_ok(info, class) then return L("a book for another class") end
+    return nil
+  end
+
+  local v = gear.judge(row)
+  if v == nil then return false end             -- not known yet: ask again next scan
+  if v.state == "none" then return nil end      -- not gear
+  if v.state == "worse" and settings.worse then return L("worse than what you wear") end
+  if v.state == "same" and settings.same then return L("no better than what you wear") end
+  if v.state == "cannot" then
+    if not class_ok(info, class) then
+      return settings.other_class and L("for another class") or nil
+    end
+    -- Too high a level or short of a stat: keep it if it will be an upgrade.
+    if v.total ~= nil and v.total < 0 and settings.worse then
+      return L("worse than what you wear, even once you can wear it")
+    end
+  end
+  return nil
+end
+
+local function scan()
+  junk, junk_ids, total, waiting = {}, {}, 0, 0
+  local gear = addons.use and addons.use("gear_check")
+  local stats = tlom.stats()
+  if gear == nil or not gear.ready() or stats == nil then return end
+  for _, row in ipairs(tlom.items() or {}) do
+    if row.equipped == nil or row.equipped == slot.none then
+      local why = junk_reason(gear, row, stats.class or 0)
+      if why == false then
+        waiting = waiting + 1
+      elseif why then
+        junk[#junk + 1] = {row = row, value = row.sell_value, why = why}
+        junk_ids[row.id] = true
+        total = total + row.sell_value
+      end
+    end
+  end
+  table.sort(junk, function(a, b) return a.value > b.value end)
+end
+
+panels[#panels + 1] = function()
+  if window.scene ~= "game" then return end
+  local now = tlom.now()
+  if now >= next_scan then
+    next_scan = now + kScanMs
+    scan()
+  end
+end
+
+-- --- above the bag --------------------------------------------------------
+
+local function summary()
+  if #junk == 0 then return L("No junk in your bag.") end
+  return L("Junk: {count} items, worth {gold} gold", {count = #junk, gold = ui.commas(total)})
+end
+
+if window.inject then
+  window.inject({
+    id = "junk_value.bar", window = "inventory", slot = "top", height = 22,
+    draw = function(w, x, y, width, height)
+      local bw = 64
+      art.text(x + 2, ui.text_y(y, height), summary(),
+               #junk > 0 and theme.goldenrod or theme.grey)
+      if #junk > 0 then
+        if ui.button({x = x + width - bw, y = y + 2, width = bw, height = 18,
+                      text = settings.show and L("Hide") or L("Show"), owner = w.id,
+                      tip = L("Mark the junk in your bag")}) then
+          settings.show = not settings.show
+          save()
+        end
+      end
+    end,
+  })
+end
+
+-- --- marks on junk cells --------------------------------------------------
+
+local kTint = {0.95, 0.55, 0.15, 0.30}
+local kEdge = {0.95, 0.55, 0.15, 0.95}
+
+if items.decorate then
+  items.decorate(ADDON, function(cell)
+    if not settings.show or cell.ghost or cell.item == nil then return end
+    if cell.window ~= "inventory" or not junk_ids[cell.item.id] then return end
+    local x, y, w, h = cell.x, cell.y, cell.width, cell.height
+    art.rect(x, y, w, h, kTint)
+    art.rect(x, y, w, 1, kEdge)
+    art.rect(x, y + h - 1, w, 1, kEdge)
+    art.rect(x, y, 1, h, kEdge)
+    art.rect(x + w - 1, y, 1, h, kEdge)
+  end)
+end
+
+-- --- /junk ----------------------------------------------------------------
+
+commands.register("junk", function(rest)
+  local word = (rest or ""):match("^%s*(%S*)") or ""
+  if word == "show" then
+    settings.show = not settings.show
+    save()
+    return
+  end
+  scan()
+  tlom.notice(summary())
+  for i = 1, math.min(#junk, 12) do
+    local j = junk[i]
+    tlom.notice(L("{name}: {gold} gold, {why}", {
+      name = ui.readable(j.row.name or j.row.item or "?"), gold = ui.commas(j.value), why = j.why}))
+  end
+  if #junk > 12 then
+    tlom.notice(L("and {n} more.", {n = #junk - 12}))
+  end
+  if waiting > 0 then
+    tlom.notice(L("{n} items are still being looked up and are not counted yet.", {n = waiting}))
+  end
+end, {use = "/junk [show]", about = L("What the junk in your bag would sell for.")})
+
+-- --- settings page --------------------------------------------------------
+
+addons.register({
+  id = ADDON,
+  name = "Junk Value",
+  summary = "What your junk would sell for.",
+  panel = function(w, x, y, width, height)
+    local line = theme.line()
+    local rows = {
+      {"worse", L("Gear worse than what I wear")},
+      {"same", L("Gear no better than what I wear")},
+      {"other_class", L("Gear for other classes")},
+      {"books", L("Skill books for other classes")},
+    }
+    art.text(x, y, L("Count as junk:"), theme.text)
+    for i, r in ipairs(rows) do
+      if ui.checkbox({x = x, y = y + line * (i * 1.5), checked = settings[r[1]],
+                      text = r[2], owner = w.id}) then
+        settings[r[1]] = not settings[r[1]]
+        save()
+        next_scan = 0
+      end
+    end
+    art.text(x, y + line * 8, summary(), theme.goldenrod)
+    art.text(x, y + line * 9,
+             L("Locked items, upgrades and gear you will grow into are never junk."), theme.grey)
+  end,
+})

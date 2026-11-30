@@ -1,0 +1,63 @@
+-- Junk Value on top of the real Gear Check, against stand-ins for the game.
+-- lua5.4 test/sim.lua junk_value ../lom-gear-check/gear_check
+local jdir, gdir = arg[1], arg[2]
+slot = {none=0, weapon=1, ring_l=4, ring_r=5}
+item_kind = {weapon=1, ring=3, book=7, potion=9}
+local K = item_kind
+local defs = {
+  sword1 = {kind=K.weapon, stats={{key="min_dc",value=10},{key="max_dc",value=30}}, required_level=1},
+  sword2 = {kind=K.weapon, stats={{key="min_dc",value=12},{key="max_dc",value=40}}, required_level=1},
+  stick  = {kind=K.weapon, stats={{key="min_dc",value=2},{key="max_dc",value=5}}, required_level=1},
+  dup    = {kind=K.weapon, stats={{key="min_dc",value=10},{key="max_dc",value=30}}, required_level=1},
+  wand   = {kind=K.weapon, stats={{key="min_mc",value=10},{key="max_mc",value=30}}, required_level=1, required_class=2},
+  future = {kind=K.weapon, stats={{key="min_dc",value=30},{key="max_dc",value=60}}, required_level=50},
+  oldbig = {kind=K.weapon, stats={{key="min_dc",value=1},{key="max_dc",value=2}}, required_level=50},
+  wizbook= {kind=K.book, required_level=1, required_class=2, stats={}},
+  wbook  = {kind=K.book, required_level=1, required_class=1, stats={}},
+  potion = {kind=K.potion, required_level=1, stats={}},
+  noshop = {kind=K.weapon, stats={{key="min_dc",value=1},{key="max_dc",value=2}}, required_level=1, sellable=false},
+}
+local rows = {
+  {id=1,  item="sword1", name="Old Sword",  equipped=1, kind=K.weapon, sell_value=100},
+  {id=2,  item="sword2", name="New Sword",  equipped=0, kind=K.weapon, sell_value=200},
+  {id=3,  item="stick",  name="Stick",      equipped=0, kind=K.weapon, sell_value=10},
+  {id=4,  item="dup",    name="Old Sword 2",equipped=0, kind=K.weapon, sell_value=90},
+  {id=5,  item="wand",   name="Wand",       equipped=0, kind=K.weapon, sell_value=300},
+  {id=6,  item="future", name="Future Axe", equipped=0, kind=K.weapon, sell_value=500},
+  {id=7,  item="oldbig", name="Bad Lv50",   equipped=0, kind=K.weapon, sell_value=40},
+  {id=8,  item="wizbook",name="Wizard Book",equipped=0, kind=K.book, sell_value=60},
+  {id=9,  item="wbook",  name="My Book",    equipped=0, kind=K.book, sell_value=60},
+  {id=10, item="potion", name="Potion",     equipped=0, kind=K.potion, sell_value=5, count=20},
+  {id=11, item="stick",  name="Locked Stick",equipped=0, kind=K.weapon, sell_value=10, locked=true},
+  {id=12, item="noshop", name="Unsellable", equipped=0, kind=K.weapon, sell_value=0},
+}
+local apis, notices, decorators, injects, cmds = {}, {}, {}, {}, {}
+tlom = {stats=function() return {class=0, min_damage=20, max_damage=50, accuracy=15, agility=20,
+          luck=0, attack_speed=0, critical_chance=0, max_health=600} end,
+        player=function() return {id=1, level=30} end,
+        items=function() return rows end, item_info=function(id) return defs[id] end,
+        target=function() return nil end, now=function() return 1000 end,
+        nearby=function() return {} end, notice=function(t) notices[#notices+1] = t end, log=print}
+tooltip = {item_stats=function(item, info) info = info or defs[item.item]; local v = {}
+             for _, s in ipairs(info.stats) do v[s.key] = s.value end; return v end,
+           beside=function() end, change_lines=function() return {} end}
+items = {goes_in=function(kind, s) return (kind==K.weapon and s==1) or (kind==K.ring and (s==4 or s==5)) end,
+         can_use=function(info) return true end, decorate=function(_, fn) decorators[#decorators+1] = fn end}
+saved = {open=function() return {get=function(_,_,d) return d end, set=function() end} end}
+commands = {register=function(name, fn) cmds[name] = fn end}
+addons = {register=function() end, api=function(id, t) apis[id] = t end, use=function(id) return apis[id] end}
+window = {scene="game", inject=function(d) injects[#injects+1] = d end}
+panels, overlays = {}, {}
+theme = {measure=function(s) return #s*6 end, lime=1, red=2, text=3, grey=4, primary=5, goldenrod=6, line=function() return 12 end}
+ui = {readable=function(s) return s end, commas=function(n) return tostring(n) end, text_y=function(y) return y end,
+      button=function() return false end}
+L = function(s, t) return (s:gsub("{(%w+)}", function(k) return tostring((t or {})[k]) end)) end
+art = {rect=function() end, text=function(_, _, s) notices[#notices+1] = "BAR: " .. s end, on_ground=function(f) f() end}
+local SHARED = {}
+assert(loadfile(gdir .. "/model.lua"))("gear_check", SHARED)
+assert(loadfile(gdir .. "/main.lua"))("gear_check", SHARED)
+assert(loadfile(jdir .. "/main.lua"))("junk_value", {})
+for _, p in ipairs(panels) do p() end
+cmds.junk("")
+injects[1].draw({id="inventory"}, 0, 0, 300, 22)
+for _, n in ipairs(notices) do print(n) end
