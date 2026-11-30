@@ -58,6 +58,10 @@ assert(loadfile(gdir .. "/model.lua"))("gear_check", SHARED)
 assert(loadfile(gdir .. "/main.lua"))("gear_check", SHARED)
 assert(loadfile(jdir .. "/main.lua"))("junk_value", {})
 for _, p in ipairs(panels) do p() end
-cmds.junk("")
+cmds.junkvalue("")
+local marks = {}
+apis.junk_seller = {marked=function(id) return marks[id] end, mark=function(id) marks[id]=true; return true end}
+cmds.junkvalue("mark")
+local m = {} for id in pairs(marks) do m[#m+1]=id end table.sort(m) print("junk seller marked ids:", table.concat(m, ","))
 injects[1].draw({id="inventory"}, 0, 0, 300, 22)
 for _, n in ipairs(notices) do print(n) end

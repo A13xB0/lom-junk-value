@@ -1,4 +1,5 @@
--- Junk Value: what your junk would sell for.
+-- Junk Value: what your junk would sell for. /junkvalue lists it (/junk is
+-- Junk Seller's).
 --
 -- Junk is what this character has no use for, and nothing else:
 --
@@ -99,6 +100,12 @@ end
 
 -- --- above the bag --------------------------------------------------------
 
+-- Junk Seller, when it is installed and on.
+local function seller()
+  return addons.use and addons.use("junk_seller") or nil
+end
+
+
 local function summary()
   if #junk == 0 then return L("No junk in your bag.") end
   return L("Junk: {count} items, worth {gold} gold", {count = #junk, gold = ui.commas(total)})
@@ -111,6 +118,16 @@ if window.inject then
       local bw = 64
       art.text(x + 2, ui.text_y(y, height), summary(),
                #junk > 0 and theme.goldenrod or theme.grey)
+      if #junk > 0 and seller() then
+        local unmarked = 0
+        local js = seller()
+        for _, j in ipairs(junk) do if not js.marked(j.row.id) then unmarked = unmarked + 1 end end
+        if unmarked > 0 and ui.button({x = x + width - bw * 2 - 4, y = y + 2, width = bw, height = 18,
+                      text = L("Mark all"), owner = w.id,
+                      tip = L("Mark it all for Junk Seller, which sells it at the next shop")}) then
+          mark_all_for_seller()
+        end
+      end
       if #junk > 0 then
         if ui.button({x = x + width - bw, y = y + 2, width = bw, height = 18,
                       text = settings.show and L("Hide") or L("Show"), owner = w.id,
@@ -141,10 +158,33 @@ if items.decorate then
   end)
 end
 
--- --- /junk ----------------------------------------------------------------
+-- --- handing the list to Junk Seller -------------------------------------
+--
+-- Junk Seller (the catalogue addon) sells everything marked with its coin
+-- the next time a shop that buys is opened. Only when this button is
+-- pressed is anything marked: Junk Value itself never sells.
 
-commands.register("junk", function(rest)
+local function mark_all_for_seller()
+  local js = seller()
+  if js == nil then return 0 end
+  local n = 0
+  for _, j in ipairs(junk) do
+    if not js.marked(j.row.id) and js.mark(j.row.id) then n = n + 1 end
+  end
+  tlom.notice(L("Marked {n} items for Junk Seller: they sell the next time you open a shop that buys.",
+                {n = n}))
+  return n
+end
+
+-- --- /junkvalue -----------------------------------------------------------
+
+commands.register("junkvalue", function(rest)
   local word = (rest or ""):match("^%s*(%S*)") or ""
+  if word == "mark" then
+    scan()
+    mark_all_for_seller()
+    return
+  end
   if word == "show" then
     settings.show = not settings.show
     save()
@@ -163,7 +203,7 @@ commands.register("junk", function(rest)
   if waiting > 0 then
     tlom.notice(L("{n} items are still being looked up and are not counted yet.", {n = waiting}))
   end
-end, {use = "/junk [show]", about = L("What the junk in your bag would sell for.")})
+end, {use = "/junkvalue [show|mark]", about = L("What the junk in your bag would sell for.")})
 
 -- --- settings page --------------------------------------------------------
 

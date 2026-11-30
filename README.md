@@ -1,8 +1,12 @@
 # Junk Value for Legendary Mir
 
 Shows, above your bag, what the things your character has no use for would sell for:
-**"Junk: 14 items, worth 3,240 gold"**. **Show** marks them in the bag (orange); `/junk` lists them,
-most valuable first, with why each counts.
+**"Junk: 14 items, worth 3,240 gold"**. **Show** marks them in the bag (orange); `/junkvalue` lists them,
+most valuable first, with why each counts (`/junk` belongs to Junk Seller).
+
+With the catalogue's **Junk Seller** installed, a **Mark all** button (or `/junkvalue mark`)
+puts its coin on everything listed, and Junk Seller sells the lot the next time you open a shop
+that buys. Nothing is marked until you press it.
 
 ## What counts as junk
 
@@ -19,7 +23,7 @@ level, gear you'll grow into, and anything that isn't gear or a book (potions, s
 charms, quest items). Each kind can be switched off on the addon's page.
 
 The value is each row's `sell_value`, the number the bag's own Sell button adds up, so a stack
-counts once at its stack price. It only shows; it never sells.
+counts once at its stack price. Junk Value itself never sells.
 
 ## Install
 
