@@ -139,3 +139,13 @@ for i, r in ipairs(rows) do decorators[#decorators]({item=r, x=i*100, y=0, width
 names = {}
 for _, x in ipairs(drawn) do names[#names+1] = rows[(x - (x % 100)) / 100].name end
 print("JUNK drawn on:", table.concat(names, ", "))
+
+print("-- pressing Mark all on the bag bar:")
+apis.junk_seller = {marked=function() return false end, mark=function() return true end}
+notices = {}
+local oldb = ui.button
+ui.button = function(d) return d.text == "Mark all" end
+local ok, err = pcall(injects[1].draw, {id="inventory"}, 0, 0, 300, 22)
+ui.button = oldb
+print(ok and "ok" or ("ERROR " .. tostring(err)))
+for _, n in ipairs(notices) do if n:match("Marked") then print(n) end end

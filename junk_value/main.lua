@@ -165,6 +165,9 @@ end
 
 -- --- above the bag --------------------------------------------------------
 
+-- Defined further down; the bar below calls it when Mark all is pressed.
+local mark_all_for_seller
+
 -- Junk Seller, when it is installed and on.
 local function seller()
   return addons.use and addons.use("junk_seller") or nil
@@ -326,7 +329,7 @@ end
 -- the next time a shop that buys is opened. Only when this button is
 -- pressed is anything marked: Junk Value itself never sells.
 
-local function mark_all_for_seller()
+mark_all_for_seller = function()
   local js = seller()
   if js == nil then return 0 end
   local n = 0
