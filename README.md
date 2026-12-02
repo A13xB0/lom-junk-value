@@ -19,7 +19,7 @@ that buys. Nothing is marked until you press it.
 
 ## What counts as junk
 
-Judged for your class and character by [Gear Check](../lom-gear-check), which it needs:
+Judged for your class and character with the same comparison as [Gear Check](https://github.com/A13xB0/lom-gear-check), built in, so nothing else needs installing:
 
 - gear worse than what you wear in its slot (rings and bracelets against the weaker of your two)
 - gear no better than what you wear (a duplicate)
@@ -37,9 +37,10 @@ counts once at its stack price. Junk Value itself never sells.
 
 ## Install
 
-Needs Gear Check 1.3.0 or later (it publishes the verdict this reads).
+Copy the `junk_value` folder into the game's `etc/addons` folder (or run `./install.sh` on Linux),
+then type `/reload` in the game. It works on its own; Gear Check and Junk Seller are optional.
 
 ```sh
 ./install.sh
-lua5.4 test/sim.lua junk_value ../lom-gear-check/gear_check
+lua5.4 test/sim.lua junk_value
 ```

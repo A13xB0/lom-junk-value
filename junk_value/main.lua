@@ -3,7 +3,7 @@
 --
 -- Junk is what this character has no use for, and nothing else:
 --
---   * gear Gear Check calls WORSE than what you wear in its slot, or no
+--   * gear that is WORSE (verdict.lua) than what you wear in its slot, or no
 --     different (a duplicate), for your class;
 --   * gear your class cannot wear at all;
 --   * skill books for another class.
@@ -16,7 +16,8 @@
 -- The value is each row's sell_value, the same number the bag's own Sell
 -- button adds up, so a whole stack counts once at its stack price.
 
-local ADDON = ...
+local ADDON, SHARED = ...
+local verdict = SHARED.verdict
 
 local kScanMs = 500
 
@@ -105,9 +106,9 @@ end
 
 local function scan()
   junk, junk_ids, total, waiting = {}, {}, 0, 0
-  local gear = addons.use and addons.use("gear_check")
+  local gear = verdict
   local stats = tlom.stats()
-  if gear == nil or not gear.ready() or stats == nil then return end
+  if not gear.ready() or stats == nil then return end
   local class = stats.class or 0
   for _, row in ipairs(tlom.items() or {}) do
     if row.equipped == nil or row.equipped == slot.none then
@@ -157,6 +158,7 @@ end
 panels[#panels + 1] = function()
   if window.scene ~= "game" then return end
   local now = tlom.now()
+  verdict.refresh()
   if now >= next_scan then
     next_scan = now + kScanMs
     scan()

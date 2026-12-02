@@ -1,6 +1,6 @@
--- Junk Value on top of the real Gear Check, against stand-ins for the game.
--- lua5.4 test/sim.lua junk_value ../lom-gear-check/gear_check
-local jdir, gdir = arg[1], arg[2]
+-- Junk Value on its own, against stand-ins for the game.
+-- lua5.4 test/sim.lua junk_value
+local jdir = arg[1]
 slot = {none=0, weapon=1, ring_l=4, ring_r=5}
 item_kind = {weapon=1, ring=3, book=7, potion=9}
 local K = item_kind
@@ -70,9 +70,13 @@ ui = {checkbox=function() return false end, readable=function(s) return s end, c
 L = function(s, t) return (s:gsub("{(%w+)}", function(k) return tostring((t or {})[k]) end)) end
 art = {rect=function() end, text=function(_, _, s) notices[#notices+1] = "BAR: " .. s end, on_ground=function(f) f() end}
 local SHARED = {}
-assert(loadfile(gdir .. "/model.lua"))("gear_check", SHARED)
-assert(loadfile(gdir .. "/main.lua"))("gear_check", SHARED)
-assert(loadfile(jdir .. "/main.lua"))("junk_value", {})
+local function load_junk()
+  local S = {}
+  for _, f in ipairs({"model", "verdict", "main"}) do
+    assert(loadfile(jdir .. "/" .. f .. ".lua"))("junk_value", S)
+  end
+end
+load_junk()
 for _, p in ipairs(panels) do p() end
 cmds.junkvalue("")
 print("-- storage open:")
@@ -113,7 +117,7 @@ print("left in storage:", table.concat(left, ", "))
 print("-- relog, storage not opened yet:")
 vault_open = false
 panels, injects, notices = {}, {}, {}
-assert(loadfile(jdir .. "/main.lua"))("junk_value", {})
+load_junk()
 NOW = NOW + 1000; for _, p in ipairs(panels) do p() end
 injects[1].draw({id="inventory"}, 0, 0, 300, 22)
 for _, n in ipairs(notices) do print(n) end
